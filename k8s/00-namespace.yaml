@@ -1,0 +1,5 @@
+# Espace de noms qui regroupe tous les objets du projet fil rouge
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: fil-rouge

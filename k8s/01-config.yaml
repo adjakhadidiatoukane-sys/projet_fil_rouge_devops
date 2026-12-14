@@ -1,0 +1,27 @@
+# Configuration non confidentielle (équivalent des variables de .env)
+# Les valeurs sensibles sont dans le Secret "app-secret", créé par le pipeline (jamais dans Git)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: fil-rouge
+data:
+  DB_NAME: appdb
+  DB_USER: appuser
+---
+# Script SQL exécuté au premier démarrage de PostgreSQL (copie de database/init.sql)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: db-init
+  namespace: fil-rouge
+data:
+  init.sql: |
+    CREATE TABLE IF NOT EXISTS users (
+        id            SERIAL PRIMARY KEY,
+        email         VARCHAR(255) NOT NULL UNIQUE,
+        password_hash VARCHAR(255) NOT NULL,
+        full_name     VARCHAR(100) NOT NULL DEFAULT '',
+        bio           VARCHAR(500) NOT NULL DEFAULT '',
+        created_at    TIMESTAMP NOT NULL DEFAULT NOW()
+    );
