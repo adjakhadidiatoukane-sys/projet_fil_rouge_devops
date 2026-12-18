@@ -151,3 +151,65 @@ projet\_fil\_rouge\_devops/
 └── README.md
 ```
 
+
+
+## Pipeline Jenkins : déploiement sur Kubernetes
+
+Le `Jenkinsfile` à la racine du dépôt construit les images, les publie sur Docker Hub, puis déploie l'application sur un cluster Kubernetes (kind) dans le namespace `fil-rouge`.
+
+### Étapes du pipeline
+
+1. Récupération du code depuis GitHub (`checkout scm`)
+2. Vérification des outils (git, docker, kubectl)
+3. Construction des images backend et frontend
+4. Tag avec le numéro de build Jenkins, puis publication sur Docker Hub
+5. Création ou mise à jour du Secret Kubernetes à partir d'un credential Jenkins
+6. Application des manifestes dans l'ordre : Namespace, ConfigMap, StatefulSet de la base, Deployments et Services
+7. Mise à jour des Deployments avec les images du build courant
+8. Attente du déploiement (`kubectl rollout status`, délai de 180 s) : le pipeline échoue si les Pods ne deviennent pas prêts
+9. Smoke test : un Pod temporaire interroge `backend` et `frontend`
+10. Notification du résultat (console et email), dans le bloc `post`
+
+Si une étape échoue, les suivantes ne sont pas exécutées. Les images sont toujours publiées avant le déploiement.
+
+### Prérequis
+
+- Docker Desktop lancé
+- Un cluster kind : `kind create cluster --name fil-rouge`
+- Jenkins (Java 21) lancé en local : `java -jar jenkins.war --httpPort=8081`
+- Un compte Docker Hub, avec des dépôts publics `fil-rouge-backend` et `fil-rouge-frontend`
+
+### Lancer le pipeline
+
+1. Dans Jenkins, créer un job de type **Pipeline** nommé `fil-rouge-pipeline`.
+2. Définition : **Pipeline script from SCM**, SCM **Git**, URL du dépôt GitHub, branche `*/main`, Script Path `Jenkinsfile`.
+3. Créer les credentials ci-dessous.
+4. Cliquer sur **Build with Parameters**, renseigner `NOTIFY_EMAIL`, puis **Build**.
+
+### Mode de déclenchement
+
+Le déclenchement est **manuel** (bouton Build with Parameters). Aucun webhook ni scrutation de GitHub n'est configuré.
+
+### Credentials Jenkins
+
+| ID | Type | Contenu | Utilisation |
+|---|---|---|---|
+| `dockerhub-creds` | Username with password | identifiant Docker Hub et token d'accès | `docker login` puis `docker push` |
+| `kubeconfig-local` | Secret file | kubeconfig du cluster kind | variable `KUBECONFIG` utilisée par `kubectl` |
+| `fil-rouge-env` | Secret file | fichier `.env` avec `DB_PASSWORD` et `SECRET_KEY` | création du Secret Kubernetes `app-secret` |
+
+Les credentials sont injectés à l'exécution par Jenkins. Aucune valeur sensible n'apparaît dans le `Jenkinsfile`, dans les manifestes ni dans les journaux (Jenkins les masque par `****`). Le fichier `.env` est ignoré par Git et seul `.env.example` (valeurs fictives) est versionné.
+
+### Notification
+
+À la fin de chaque build, le pipeline affiche dans la console Jenkins un message contenant le nom du job, le numéro de build, le résultat et le lien du build, puis envoie le même contenu par email, pour un succès comme pour un échec.
+
+Configuration de l'email dans Jenkins (Administrer Jenkins, puis System, puis Notification par email) :
+
+- serveur SMTP `smtp.gmail.com`, port `465`, SSL activé
+- authentification SMTP avec un **mot de passe d'application** Google, saisi uniquement dans la configuration de Jenkins (jamais dans le dépôt)
+- destinataire : paramètre `NOTIFY_EMAIL` du build
+
+### Preuves
+
+Voir [`docs/preuve-kubernetes.md`](docs/preuve-kubernetes.md).
